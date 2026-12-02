@@ -111,8 +111,8 @@ assert.equal(O.convertMetric(ac, 'roas').low[0].at, 1); assert.equal(O.convertMe
   assert.equal(f('sb', 'sb auto kw').status, 'change'); assert.equal(O.optimize(all, shared, { skipManaged: true }).results.find(x => x.t.text === 'sb auto kw').why, 'Skipped: Amazon adjusts these bids');
   const col2 = (o, n) => o.header.lastIndexOf(n), tr = (o, n, c) => o.rows.find(r => r[col2(o, 'Keyword Text')] === n || r[col2(o, 'Targeting Expression')] === n)[col2(o, c)];
   const osb = O.sheetOutput(all.products.sb, {}), osbm = O.sheetOutput(all.products.sbm, {}), osd = O.sheetOutput(all.products.sd, {});
-  assert.equal(tr(osb, 'sb kw', 'Bidding Strategy'), 'Bid optimization: Manual'); assert.equal(tr(osb, 'sb kw', 'Start Date'), '2021-03-04'); assert.equal(tr(osb, 'sb auto kw', 'Bidding Strategy'), 'Bid optimization: Auto');
-  assert.equal(tr(osbm, 'sbm kw', 'Bidding Strategy'), 'Bid optimization: off'); assert.equal(tr(osd, 'category="1"', 'Bidding Strategy'), 'Optimize for conversions'); assert.equal(tr(osd, 'category="1"', 'Start Date'), '2024-01-17');
+  assert.equal(tr(osb, 'sb kw', 'Campaign Bidding Strategy'), 'Bid optimization: Manual'); assert.equal(tr(osb, 'sb kw', 'Date of Creation'), '2021-03-04'); assert.equal(tr(osb, 'sb auto kw', 'Campaign Bidding Strategy'), 'Bid optimization: Auto');
+  assert.equal(tr(osbm, 'sbm kw', 'Campaign Bidding Strategy'), 'Bid optimization: off'); assert.equal(tr(osd, 'category="1"', 'Campaign Bidding Strategy'), 'Optimize for conversions'); assert.equal(tr(osd, 'category="1"', 'Date of Creation'), '2024-01-17');
   assert.deepEqual(['TOS %', 'ROS %', 'PP %', 'ABP %'].map(c => tr(osb, 'sb kw', c)), [-75, '', '', ''], 'SB: the campaign bid multiplier is the top-of-search adjustment'); assert.deepEqual(['TOS %', 'ROS %', 'PP %', 'ABP %'].map(c => tr(osbm, 'sbm kw', c)), [50, 20, 30, ''], 'SB Multi Ad Group: Top of Search, Other (rest of search), Detail Page; Home has no column');
   assert.deepEqual(['TOS %', 'ROS %', 'PP %', 'ABP %'].map(c => tr(osd, 'category="1"', c)), ['', '', '', ''], 'SD has no placement adjustments');
   assert.equal(osb.structure, 0); assert.equal(osb.rows.length, 2, 'SB: the two keywords, no campaign or ad group rows'); assert.equal(osbm.rows.length, 1, 'SB Multi: one target (the paused ad group and its target are out)');
@@ -122,7 +122,7 @@ assert.equal(O.convertMetric(ac, 'roas').low[0].at, 1); assert.equal(O.convertMe
 // ---- Sort & Filter layout
 {
   const out = O.sheetOutput(P, {}), H = out.header, ex = i => H[P.col.ROAS + 1 + i];
-  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(ex), ['New Bid', 'Old Bid', 'Minimum Bid', 'Maximum Bid', 'RPC', 'RPC Check', 'RPC Status', 'Bidding Strategy', 'Start Date', 'TOS %', 'ROS %', 'PP %', 'ABP %'], 'the added columns sit right after the ROAS column, New Bid nearest to it');
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(ex), ['New Bid', 'Old Bid', 'Minimum Bid', 'Maximum Bid', 'RPC', 'RPC Check', 'RPC Status', 'Campaign Bidding Strategy', 'Date of Creation', 'TOS %', 'ROS %', 'PP %', 'ABP %'], 'the added columns sit right after the ROAS column, New Bid nearest to it');
   assert.equal(H.length, P.header.length + 13); assert.equal(H[P.col.ROAS], 'ROAS'); assert.equal(H[P.col.ROAS + 14], 'Placement', 'the original columns after ROAS follow, in order'); assert.deepEqual(H.slice(0, P.col.ROAS + 1), P.header.slice(0, P.col.ROAS + 1), 'nothing before ROAS moved (Operation included)');
   assert.equal(out.rows.length, 20); assert.equal(out.targets, 20); assert.equal(out.structure, 0, 'target rows only: no campaign or ad group rows');
   const col = n => H.lastIndexOf(n), cell = (row, n) => row[col(n)], cell2 = (o, r, n) => r[o.header.lastIndexOf(n)];   // the added columns are the LAST of their name (the sheet has its own Start Date and Bidding Strategy)
@@ -138,8 +138,9 @@ assert.equal(O.convertMetric(ac, 'roas').low[0].at, 1); assert.equal(O.convertMe
   assert.equal(cell(row('roas 4.5'), 'Minimum Bid'), 0.9, 'CPC 1.00 vs bid 0.90: the bid is the lower'); assert.equal(cell(row('roas 4.5'), 'Maximum Bid'), 1);
   assert.equal(cell(row('no traffic'), 'Minimum Bid'), '', 'no clicks: no CPC to compare, left blank'); assert.equal(cell(row('no traffic'), 'Maximum Bid'), '');
   assert.equal(cell(row('no bid'), 'Old Bid'), 0.4, 'the ad group default bid is the current bid when the row has none');
-  assert.ok(out.rows.filter(r => cell(r, 'Campaign ID') === 'c1').every(r => cell(r, 'Bidding Strategy') === 'Dynamic bids - down only' && cell(r, 'Start Date') === '2026-01-05'), 'strategy and start date come from the campaign');
-  assert.equal(cell(row('rank campaign kw'), 'Bidding Strategy'), '', 'a campaign that is not in the file has none');
+  assert.ok(out.rows.filter(r => cell(r, 'Campaign ID') === 'c1').every(r => cell(r, 'Campaign Bidding Strategy') === 'Dynamic bids - down only' && cell(r, 'Date of Creation') === '2026-01-05'), 'strategy and date of creation (the campaign\'s start date) come from the campaign');
+  assert.equal(cell(row('rank campaign kw'), 'Campaign Bidding Strategy'), '', 'a campaign that is not in the file has none');
+  assert.equal(new Set(H.map(h => String(h).toLowerCase())).size, H.length, 'no column name twice in the sorted file: Amazon rejects an upload with a duplicate column');
   // Operation is Update on every row; the source rows are untouched
   assert.ok(out.rows.every(r => cell(r, 'Operation') === 'Update'), 'Operation = Update on every row'); assert.equal(P.rows.find(r => r[P.col['Keyword Text']] === 'roas 0.8')[P.col.Operation], '');
   // RPC = sales / clicks (blank without clicks); the check compares the bid with it
@@ -252,10 +253,10 @@ assert.equal(O.convertMetric(ac, 'roas').low[0].at, 1); assert.equal(O.convertMe
 {
   const opt = O.optimize(model, { mode: 'shared', shared: O.defaultRules() }), bench = O.benchmarks(model);
   const up = O.uploadOutput(P, opt.plan.sp, null, { withExtras: true, bench }), xi = n => P.header.length + O.EXTRA.indexOf(n), u = n => up.rows.find(r => r[P.col['Keyword Text']] === n);
-  assert.deepEqual(up.header.slice(0, P.header.length), P.header, 'the original columns first, unchanged'); assert.deepEqual(up.header.slice(P.header.length), O.EXTRA.map(n => (P.header.includes(n) ? n + ' (reference)' : n)), 'the reference columns at the very end; a name the sheet already has is marked (reference)'); assert.equal(new Set(up.header).size, up.header.length, 'no header twice');
+  assert.deepEqual(up.header.slice(0, P.header.length), P.header, 'the original columns first, unchanged'); assert.deepEqual(up.header.slice(P.header.length), O.EXTRA, 'the reference columns at the very end, under names the sheet does not already have'); assert.equal(new Set(up.header.map(h => String(h).toLowerCase())).size, up.header.length, 'no header twice');
   assert.ok(up.rows.every(r => r.length === P.header.length + O.EXTRA.length && r[P.col.Operation] === 'Update'));
   assert.equal(u('roas 0.8')[P.col.Bid], 0.8); assert.equal(u('roas 0.8')[xi('New Bid')], 0.8); assert.equal(u('roas 0.8')[xi('Old Bid')], 1); assert.equal(u('roas 0.8')[xi('RPC')], 0.8); assert.equal(u('roas 0.8')[xi('RPC Check')], 'Too high (100%)', 'the check is on the new bid');
-  assert.deepEqual(['TOS %', 'ROS %', 'PP %', 'ABP %'].map(n => u('roas 0.8')[xi(n)]), [60, 0, 80, 10]); assert.equal(u('roas 0.8')[xi('Start Date')], '2026-01-05'); assert.equal(u('roas 0.8')[xi('Bidding Strategy')], 'Dynamic bids - down only');
+  assert.deepEqual(['TOS %', 'ROS %', 'PP %', 'ABP %'].map(n => u('roas 0.8')[xi(n)]), [60, 0, 80, 10]); assert.equal(u('roas 0.8')[xi('Date of Creation')], '2026-01-05'); assert.equal(u('roas 0.8')[xi('Campaign Bidding Strategy')], 'Dynamic bids - down only');
   assert.deepEqual(O.uploadOutput(P, opt.plan.sp).header, P.header, 'without the option: the original columns only'); assert.ok(O.uploadOutput(P, opt.plan.sp, null, { withExtras: false }).rows.every(r => r.length === P.header.length));
 }
 // ---- bleeding Product Pages placements
@@ -321,5 +322,14 @@ assert.equal(O.convertMetric(ac, 'roas').low[0].at, 1); assert.equal(O.convertMe
   assert.equal(fo('a one').status, 'same'); assert.equal(fo('a one').why, 'Not part of this run', 'no rule-based change'); assert.equal(fo('a three').newBid, 1.13, 'the Product Pages bid against the current bid');
   assert.deepEqual(only.results.filter(x => x.status === 'change').map(x => O.isProductPages(x)), [true, true, true, true], 'only Product Pages changes (two placements and two bids)');
   assert.equal(part(only.plan.sp, 'main').rows.length, 0, 'so the main file is empty');
+}
+// ---- no output has two columns with the same name (the sheets have their own Start Date and, for SP, Bidding Strategy)
+{
+  const all = O.buildModel({ 'Sponsored Products Campaigns': sheet(SP_COLS, spRows), 'Sponsored Brands Campaigns': sheet(['Product', 'Entity', 'Operation', 'Campaign ID', 'Start Date', 'State', 'Bid Optimization', 'Bid', 'Keyword Text', 'Impressions', 'Clicks', 'Spend', 'Sales', 'Orders', 'ROAS'], [{ Product: 'Sponsored Brands', Entity: 'Keyword', 'Campaign ID': 's1', State: 'enabled', Bid: 1, 'Keyword Text': 'k', Impressions: 10, Clicks: 1, Spend: 1, Sales: 0, Orders: 0 }]) });
+  const uniq = h => new Set(h.map(x => String(x).toLowerCase())).size === h.length;
+  for (const k of all.order) { const p = all.products[k], plan = O.optimize(all, { mode: 'shared', shared: O.defaultRules() }).plan[k];
+    assert.ok(uniq(O.sheetOutput(p, {}).header) && uniq(O.sheetOutput(p, {}, plan).header) && uniq(O.uploadOutput(p, plan, null, { withExtras: true }).header), k + ': sorted, review and upload headers have no duplicate name'); }
+  for (const bad of ['Start Date', 'Bidding Strategy']) assert.ok(!O.EXTRA.includes(bad), bad + ' is a column the sheets already have: not an added name');
+  assert.ok(O.EXTRA.includes('Date of Creation') && O.EXTRA.includes('Campaign Bidding Strategy'));
 }
 console.log('optimizer: all checks pass');

@@ -25,6 +25,7 @@ try {
   await page.goto(`${BASE}/app?tier=pro`, { waitUntil: 'networkidle2' });
   // every file the page "downloads" is kept, and can be read back with the page's own XLSX
   await page.evaluate(() => { window.__dls = []; window.__names = []; const o = URL.createObjectURL; URL.createObjectURL = b => { window.__dls.push(b); return o.call(URL, b); }; const w = XLSX.writeFile; XLSX.writeFile = (wb, name, opts) => { window.__names.push(name); return w.call(XLSX, wb, name, opts); }; });
+  await page.evaluate(() => { window.__plainOptimize = window.opOptimize; for (const f of ['opOptimize', 'opPPRun']) { const o = window[f]; window[f] = (...a) => { const r = o(...a); const d = document.getElementById('opReview'); if (d) d.open = true; return r; }; } });
   const lastBook = () => page.evaluate(async () => {
     const b = window.__dls[window.__dls.length - 1], wb = XLSX.read(new Uint8Array(await b.arrayBuffer()), { type: 'array' }), out = {};
     wb.SheetNames.forEach(n => { out[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '' }); }); return out;
@@ -43,12 +44,12 @@ try {
   // ---- Sort & Filter
   await page.evaluate(() => opSortFilter()); await sleep(500);
   let book = await lastBook(); const sp = book['Sponsored Products Campaigns'], H = sp[0], ci = n => H.lastIndexOf(n);
-  ok(H.slice(ci('ROAS') + 1, ci('ROAS') + 14).join() === 'New Bid,Old Bid,Minimum Bid,Maximum Bid,RPC,RPC Check,RPC Status,Bidding Strategy,Start Date,TOS %,ROS %,PP %,ABP %', 'Sort & Filter: the added columns come right after ROAS, New Bid nearest to it');
+  ok(H.slice(ci('ROAS') + 1, ci('ROAS') + 14).join() === 'New Bid,Old Bid,Minimum Bid,Maximum Bid,RPC,RPC Check,RPC Status,Campaign Bidding Strategy,Date of Creation,TOS %,ROS %,PP %,ABP %', 'Sort & Filter: the added columns come right after ROAS, New Bid nearest to it');
   ok(sp.slice(1).every(r => r[ci('Operation')] === 'Update'), 'Operation = Update on every row');
   ok(sp.slice(1).every(r => r[ci('New Bid')] === ''), 'New Bid is blank in Sort & Filter');
   const imps = sp.slice(1).map(r => +r[ci('Impressions')]); ok(imps.every((v, i) => !i || imps[i - 1] >= v), 'sorted by impressions, high to low');
   ok(!sp.slice(1).some(r => r[ci('Keyword Text')] === 'old widget'), 'the paused keyword is not in the file');
-  const k1 = sp.find(r => r[ci('Keyword Text')] === 'blue widget'); ok(k1 && k1[ci('Old Bid')] === 1.2 && k1[ci('Minimum Bid')] === 1.2 && k1[ci('Maximum Bid')] === 1.2 && k1[ci('Bidding Strategy')] === 'Dynamic bids - down only' && k1[ci('Start Date')] === '2026-01-05', 'a keyword row: old bid, CPC against bid, strategy and start date (' + JSON.stringify(k1 && k1.slice(2, 14)) + ')');
+  const k1 = sp.find(r => r[ci('Keyword Text')] === 'blue widget'); ok(k1 && k1[ci('Old Bid')] === 1.2 && k1[ci('Minimum Bid')] === 1.2 && k1[ci('Maximum Bid')] === 1.2 && k1[ci('Campaign Bidding Strategy')] === 'Dynamic bids - down only' && k1[ci('Date of Creation')] === '2026-01-05', 'a keyword row: old bid, CPC against bid, strategy and date of creation (' + JSON.stringify(k1 && k1.slice(2, 14)) + ')');
   ok(k1[ci('RPC')] === 1.13 && k1[ci('RPC Check')] === 'Too high (107%)', 'RPC (sales per click) and the check of the bid against it');
   const ws2 = sp.find(r => r[ci('Keyword Text')] === 'widget set');
   ok(k1[ci('RPC Status')] === '🔴 Bad (66%)' && ws2[ci('RPC Status')] === '🟢 Ideal (236%)', 'RPC status against the account benchmark: ' + [k1, ws2].map(r => r[ci('RPC Status')]).join(' | '));
@@ -65,6 +66,17 @@ try {
   const ents = n => { const sh = book[n], e = sh[0].indexOf('Entity'); return [...new Set(sh.slice(1).map(r => r[e]))].sort().join(); };
   ok(ents('Sponsored Products Campaigns') === 'Keyword,Product Targeting' && ents('Sponsored Brands Campaigns') === 'Keyword' && ents('Sponsored Display Campaigns') === 'Contextual Targeting', 'Entity is only a target: SP Keyword and Product Targeting, SB Keyword, SD Contextual Targeting (' + ents('Sponsored Products Campaigns') + ' | ' + ents('Sponsored Brands Campaigns') + ' | ' + ents('Sponsored Display Campaigns') + ')');
 
+  // ---- Optimize: the numbers and the downloads first, the long table in a closed section
+  await page.evaluate(() => window.__plainOptimize()); await sleep(500);
+  ok(await page.evaluate(() => { const d = document.getElementById('opReview'), b = document.querySelector('#opOut button[onclick="opDownloadUpload()"]'); return !!d && !d.open && !!b && b.offsetParent !== null && !!(b.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING); }), 'after Optimize the download buttons come first and the review of the changes is closed');
+  ok((await page.evaluate(() => { const b = document.querySelector('#opOut button[onclick="opDownloadUpload()"]'); return b.getBoundingClientRect().bottom + window.scrollY < document.getElementById('opOut').getBoundingClientRect().top + window.scrollY + 420; })), 'so the buttons are near the top of the result, no scrolling past a long table');
+  ok(!(await page.evaluate(() => { const t = document.querySelector('#opReview tbody tr'); return !!t && t.checkVisibility(); })), 'the table is hidden until asked for');
+  await page.evaluate(() => { document.querySelector('#opReview summary').click(); }); await sleep(300);
+  ok(await page.evaluate(() => { const t = document.querySelector('#opReview tbody tr'); return document.getElementById('opReview').open && !!t && t.checkVisibility(); }), 'opening it shows the table');
+  await page.select('#opFTone', 'red'); await sleep(300);
+  ok(await page.evaluate(() => document.getElementById('opReview').open), 'it stays open while filtering');
+  await page.evaluate(() => window.__plainOptimize()); await sleep(400);
+  ok(!(await page.evaluate(() => document.getElementById('opReview').open)), 'a new Optimize closes it again');
   // ---- Optimize
   await page.evaluate(() => opOptimize()); await sleep(600);
   const head = await T('#opOut h2'); ok(/\d+ of \d+ active targets would change/.test(head), 'Optimize shows how many targets would change: ' + head);
@@ -101,7 +113,7 @@ try {
   ok((await page.evaluate(() => window.__names[window.__names.length - 1])).endsWith('_Bulkupload-ProductPages.xlsx'), 'the Product Pages upload file has its own name: ' + (await page.evaluate(() => window.__names[window.__names.length - 1])));
   ok(prow && prow[pj('Percentage')] === 5 && prow[pj('Operation')] === 'Update' && prow[pj('Placement')] === 'Placement Product Page', 'it carries the placement change as the original Bidding Adjustment row with the new Percentage');
   const ppKw = pu.slice(1).filter(r => r[pj('Keyword Text')]); ok(ppKw.length >= 2 && ppKw.every(r => r[pj('Bid')] === 0.5 && r[pj('Operation')] === 'Update'), 'and the target bids Product Pages lowered (' + ppKw.length + ' targets at $0.50)');
-  ok(PH.slice(-13).join() === 'New Bid,Old Bid,Minimum Bid,Maximum Bid,RPC,RPC Check,RPC Status,Bidding Strategy (reference),Start Date (reference),TOS %,ROS %,PP %,ABP %' && pu.slice(1).every(r => r.length === PH.length), 'with the reference columns at the end');
+  ok(PH.slice(-13).join() === 'New Bid,Old Bid,Minimum Bid,Maximum Bid,RPC,RPC Check,RPC Status,Campaign Bidding Strategy,Date of Creation,TOS %,ROS %,PP %,ABP %' && pu.slice(1).every(r => r.length === PH.length), 'with the reference columns at the end');
   // the main upload file: rules only, nothing from Product Pages
   await page.evaluate(() => opDownloadUpload()); await sleep(500);
   book = await lastBook(); const mu = book['Sponsored Products Campaigns'], MH = mu[0], mj = n => MH.indexOf(n), ppNames = new Set(ppKw.map(r => r[pj('Keyword Text')]));
@@ -203,11 +215,12 @@ try {
     book = await lastBook(); const r = book['Sponsored Products Campaigns'], RH2 = r[0], ix = n => RH2.lastIndexOf(n);
     ok(r.length - 1 === 2946, 'real file: Sort & Filter keeps the 2,946 active targets and nothing else (' + (r.length - 1) + ')');
     const im = r.slice(1).map(x => +x[ix('Impressions')]); ok(im.every((v, i) => !i || im[i - 1] >= v), 'real file: sorted by impressions');
-    ok(r.slice(1).every(x => ['Keyword', 'Product Targeting'].includes(x[ix('Entity')])) && r.slice(1).filter(x => x[ix('Start Date')]).length > 2900, 'real file: Entity is only Keyword or Product Targeting, with start dates');
+    ok(r.slice(1).every(x => ['Keyword', 'Product Targeting'].includes(x[ix('Entity')])) && r.slice(1).filter(x => x[ix('Date of Creation')]).length > 2900, 'real file: Entity is only Keyword or Product Targeting, with the date of creation');
     const stc = r.slice(1).map(x => String(x[ix('RPC Status')])); ok(stc.some(v => v.startsWith('🟢')) && stc.some(v => v.startsWith('🔴')) && stc.some(v => v.startsWith('⚪')) && stc.includes('🔴 Bleeding'), 'real file: RPC status in all four colors (' + [...new Set(stc.map(v => v.split(' ')[0]))].join(' ') + ')');
     ok(r.slice(1).every(x => x[ix('Operation')] === 'Update') && r.slice(1).filter(x => typeof x[ix('TOS %')] === 'number').length > 2900 && r.slice(1).filter(x => typeof x[ix('ABP %')] === 'number').length > 2000 && r.slice(1).filter(x => typeof x[ix('RPC')] === 'number').length > 500 && r.slice(1).some(x => /^(Too high|Too low|OK) \(\d+%\)$/.test(x[ix('RPC Check')])), 'real file: Operation = Update, placement adjustments (TOS, ROS, PP, ABP), RPC and the RPC check are filled');
     const ent2 = n => { const sh = book[n], e = sh[0].indexOf('Entity'); return [...new Set(sh.slice(1).map(x => x[e]))].sort().join(); };
     ok(book['Sponsored Brands Campaigns'].length - 1 === 89 && book['SB Multi Ad Group Campaigns'].length - 1 === 80 && book['Sponsored Display Campaigns'].length - 1 === 94 && ent2('Sponsored Brands Campaigns') === 'Keyword' && ent2('SB Multi Ad Group Campaigns') === 'Keyword' && ent2('Sponsored Display Campaigns') === 'Audience Targeting,Contextual Targeting', 'real file: SB 89 and SB Multi Ad Group 80 keywords, SD 94 contextual and audience targets: nothing else');
+    ok(Object.entries(book).every(([n, sh]) => new Set(sh[0].map(h => String(h).toLowerCase())).size === sh[0].length), 'real file: no sheet of the sorted file has a column name twice (Amazon rejects a duplicate column)');
     const sdh = book['Sponsored Display Campaigns'][0], sbh = book['Sponsored Brands Campaigns'][0];
     ok(sdh[sdh.indexOf('ROAS') + 1] === 'New Bid' && sdh.indexOf('ABP %') < sdh.indexOf('Viewable Impressions') && sbh[sbh.indexOf('ROAS') + 1] === 'New Bid' && r[0][r[0].indexOf('ROAS') + 1] === 'New Bid', 'real file: on every ad type the added columns start right after ROAS, New Bid first');
     await page.evaluate(() => opOptimize()); await sleep(3000);
@@ -236,6 +249,7 @@ try {
     ok(rp.length > 100 && rp.slice(1).every(x => x.length === RPH.length && x[RPH.indexOf('Operation')] === 'Update') && !rp.slice(1).some(x => x[RPH.indexOf('Entity')] === 'Bidding Adjustment'), 'real file: the main upload file keeps its shape and has no Product Pages rows');
     const sheetsTotal = b => Object.values(b).reduce((n, sh) => n + sh.length - 1, 0), mainTotal = sheetsTotal(book);
     await page.evaluate(() => opDownloadUploadPP()); await sleep(1500);
+    ok(Object.values(book).every(sh => new Set(sh[0].map(h => String(h).toLowerCase())).size === sh[0].length), 'real file: nor does the main upload file');
     book = await lastBook(); const ppTotal = sheetsTotal(book), rpp = book['Sponsored Products Campaigns'], ph = rpp[0], tabs = await page.$$eval('#opOut [role="tab"]', e => e.map(x => x.innerText.replace(/\s+/g, ' '))), nPP = +(tabs.find(x => x.startsWith('Product Pages')).match(/\((\d+)\)/)[1]), chg = +(await T('#opOut h2')).match(/^([\d,]+) of/)[1].replace(/,/g, '');
     ok(nPP > 0 && ppTotal === nPP && rpp.slice(1).every(x => x[ph.indexOf('Operation')] === 'Update' && x[ph.indexOf('Keyword Text')] !== undefined), 'real file: the Product Pages upload file has the ' + nPP + ' target bids Product Pages lowered (every bleeding campaign is already at 0%, so no placement rows)');
     ok(mainTotal + ppTotal === chg, 'real file: the two files together are exactly the ' + chg + ' changes, no overlap (' + mainTotal + ' + ' + ppTotal + ')');
