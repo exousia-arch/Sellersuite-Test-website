@@ -249,6 +249,20 @@ assert.equal(O.convertMetric(ac, 'roas').low[0].at, 1); assert.equal(O.convertMe
   assert.equal(why(res({ skipCatchAll: true }), 'kw c3').why, 'Skipped: catch-all campaign'); assert.equal(why(res({ skipLowBid: true }), 'kw c4').why, 'Skipped: low-bid campaign');
   assert.equal(why(res({ skipRank: false }), 'kw c2').status, 'change'); assert.equal(why(res({ skipCatchAll: true, skipLowBid: true }), 'kw c5').status, 'change', 'a look-alike name is optimized'); assert.equal(why(res({ skipCatchAll: true, skipLowBid: true }), 'kw c6').status, 'change');
 }
+// ---- dayparting campaigns (DPT / day part in the name) are left out too
+{
+  const hit = n => O.KINDS.daypart.rx.test(n);
+  for (const n of ['SP-Exact-DPT', 'DPT_Phrase', 'dpt', 'SP Day Part Exact', 'day-parting test', 'Dayparting', 'X_day_part_Y', 'Day Parts']) assert.ok(hit(n), n + ' is a dayparting campaign');
+  for (const n of ['SP-Adapt-Exact', 'Updated Phrase', 'Holiday Party', 'SP-Auto', 'Birthday partner']) assert.ok(!hit(n), n + ' is not');
+  const names = { d1: 'SP-Normal', d2: 'SP-Exact-DPT', d3: 'SP Day Part Phrase', d4: 'Holiday Party' };
+  const rows = []; Object.keys(names).forEach(id => { rows.push(camp(id, { 'Campaign Name (Informational only)': names[id] })); rows.push(grp(id, 'g' + id)); rows.push(kw(id, 'g' + id, 'k' + id, 'kw ' + id, 1.0, [1000, 45, 30, 0, 0], { 'Campaign Name (Informational only)': names[id] })); });
+  const m = O.buildModel({ 'Sponsored Products Campaigns': sheet(SP_COLS, rows) }), cc = O.campaignCounts(m);
+  assert.deepEqual([cc.daypart.campaigns, cc.daypart.targets], [2, 2], 'two dayparting campaigns, the look-alike is not counted');
+  const ids = o => { const so = O.sheetOutput(m.products.sp, o); return new Set(so.rows.map(r => r[so.header.indexOf('Campaign ID')])); };
+  assert.equal(ids({}).size, 4); assert.deepEqual(ids({ skipDaypart: true }), new Set(['d1', 'd4']), 'dayparting campaigns leave the sorted file');
+  const res = o => O.optimize(m, { mode: 'shared', shared: O.defaultRules() }, o).results, f = (rs, t) => rs.find(x => x.t.text === t);
+  assert.equal(f(res({ skipDaypart: true }), 'kw d2').why, 'Skipped: dayparting campaign'); assert.equal(f(res({ skipDaypart: true }), 'kw d4').status, 'change'); assert.equal(f(res({}), 'kw d2').status, 'change');
+}
 // ---- the reference columns at the end of the upload file
 {
   const opt = O.optimize(model, { mode: 'shared', shared: O.defaultRules() }), bench = O.benchmarks(model);

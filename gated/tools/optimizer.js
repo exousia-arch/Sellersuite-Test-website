@@ -156,7 +156,8 @@
   const KINDS = {
     rank:     { rx: /(^|[^a-z])rank(ing|s)?(?![a-z])/i, why: 'Skipped: ranking campaign' },       // "...-Rank", "Rank-TOS", "Ranking" (not "Frankfurt")
     catchall: { rx: /catch[\s_-]*all/i, why: 'Skipped: catch-all campaign' },                      // "Catch All", "Catch all-", "catch-all"
-    lowbid:   { rx: /(^|[^a-z])low[\s_-]*bids?(?![a-z])/i, why: 'Skipped: low-bid campaign' }     // "LOW BID", "low-bid", "LowBid" (not "allow bidding")
+    lowbid:   { rx: /(^|[^a-z])low[\s_-]*bids?(?![a-z])/i, why: 'Skipped: low-bid campaign' },    // "LOW BID", "low-bid", "LowBid" (not "allow bidding")
+    daypart:  { rx: /(^|[^a-z])(dpt|day[\s_-]*part(ing|s)?)(?![a-z])/i, why: 'Skipped: dayparting campaign' } // "DPT", "Day Part", "day-parting", "Dayparting" (not "adapt")
   };
   const nameOfRow = (p, r) => { const c = p.camps.get(String(p.g(r, 'Campaign ID'))); return String((c && (p.g(c, 'Campaign Name (Informational only)') || p.g(c, 'Campaign Name'))) || p.g(r, 'Campaign Name (Informational only)') || p.g(r, 'Campaign Name') || ''); };
   // the reason a campaign is left out, or ''. on = { rank, catchall, lowbid } (booleans), words = extra lower-case name fragments
@@ -263,7 +264,7 @@
   function sheetOutput(p, o, plan) {
     o = o || {}; const oi = p.col.Operation, extras = makeExtras(p, o, plan);
     const g = p.g, at = 'ROAS' in p.col ? p.col.ROAS + 1 : p.header.length, review = !!plan, rowsOut = [];   // `at`: where the added columns go
-    const keep = [], on = { rank: !!o.skipRank, catchall: !!o.skipCatchAll, lowbid: !!o.skipLowBid }, words = (o.skipWords || []).map(low).filter(Boolean), anyOut = on.rank || on.catchall || on.lowbid || words.length > 0;
+    const keep = [], on = { rank: !!o.skipRank, catchall: !!o.skipCatchAll, lowbid: !!o.skipLowBid, daypart: !!o.skipDaypart }, words = (o.skipWords || []).map(low).filter(Boolean), anyOut = on.rank || on.catchall || on.lowbid || on.daypart || words.length > 0;
     p.rows.forEach((r, ri) => { const k = p.kinds[ri]; if (k !== 'target' || !p.active[ri]) return; if (anyOut && excludeReason(nameOfRow(p, r), on, words)) return; keep.push(ri); });
     const metr = new Map(), key = ri => { let m = metr.get(ri); if (!m) { m = metrics(g, p.rows[ri]); metr.set(ri, m); } return m; };
     const acosKey = m => (m.acos === null ? -1 : m.acos);
@@ -366,7 +367,7 @@
   // -> { results: [per active target], plan: { key: Map(ri -> result) }, summary }
   function optimize(model, rulesBy, o) {
     o = Object.assign({ products: model.order.slice(), skipRank: true, skipManaged: false, skipWords: [], floors: {}, maxBid: null }, o);
-    const words = (o.skipWords || []).map(low).filter(Boolean), on = { rank: !!o.skipRank, catchall: !!o.skipCatchAll, lowbid: !!o.skipLowBid }, results = [], plan = {}, bench = o.bench || benchmarks(model, o.products), scope = o.rpcStatus && o.rpcStatus.scope;
+    const words = (o.skipWords || []).map(low).filter(Boolean), on = { rank: !!o.skipRank, catchall: !!o.skipCatchAll, lowbid: !!o.skipLowBid, daypart: !!o.skipDaypart }, results = [], plan = {}, bench = o.bench || benchmarks(model, o.products), scope = o.rpcStatus && o.rpcStatus.scope;
     model.order.forEach(key => {
       if (!o.products.includes(key)) return;
       const p = model.products[key], R = rulesFor(rulesBy, key), floor = valid(o.floors[key]) ? o.floors[key] : p.floor; plan[key] = new Map();
@@ -526,9 +527,9 @@ if (typeof document !== 'undefined') (function () {
     const rows = st.model.order.map(k => {
       const p = st.model.products[k], act = p.targets.filter(t => t.active), campAct = p.rows.filter((r, i) => p.kinds[i] === 'campaign' && p.active[i]).length, camps = p.rows.filter((r, i) => p.kinds[i] === 'campaign').length;
       return '<tr class="border-t border-slate-100"><th scope="row" class="px-3 py-2 text-left font-semibold text-slate-800 whitespace-nowrap">' + esc(p.label) + '</th><td class="px-3 py-2 text-right tabular-nums">' + campAct + ' / ' + camps + '</td><td class="px-3 py-2 text-right tabular-nums">' + act.length + ' / ' + p.targets.length + '</td>'
-        + '<td class="px-3 py-2 text-right tabular-nums">' + act.filter(t => t.bid === null).length + '</td><td class="px-3 py-2 text-right tabular-nums">' + act.filter(t => t.managed).length + '</td>' + ['rank', 'catchall', 'lowbid'].map(k => '<td class="px-3 py-2 text-right tabular-nums">' + act.filter(t => O.KINDS[k].rx.test(t.campName)).length + '</td>').join('') + '</tr>';
+        + '<td class="px-3 py-2 text-right tabular-nums">' + act.filter(t => t.bid === null).length + '</td><td class="px-3 py-2 text-right tabular-nums">' + act.filter(t => t.managed).length + '</td>' + ['rank', 'catchall', 'lowbid', 'daypart'].map(k => '<td class="px-3 py-2 text-right tabular-nums">' + act.filter(t => O.KINDS[k].rx.test(t.campName)).length + '</td>').join('') + '</tr>';
     }).join('');
-    $('opSummary').innerHTML = '<table class="w-full text-xs"><thead><tr class="bg-slate-50 text-slate-500 text-[10px] font-bold uppercase tracking-wider"><th scope="col" class="px-3 py-2 text-left">Ad type</th><th scope="col" class="px-3 py-2 text-right">Active campaigns</th><th scope="col" class="px-3 py-2 text-right" title="Targets whose campaign, ad group and own state are all enabled">Active targets</th><th scope="col" class="px-3 py-2 text-right" title="No bid on the row: the ad group default bid is used">No bid</th><th scope="col" class="px-3 py-2 text-right" title="Amazon already adjusts bids in these campaigns">Amazon-managed</th><th scope="col" class="px-3 py-2 text-right" title="Active targets in campaigns with Rank in the name">Ranking</th><th scope="col" class="px-3 py-2 text-right" title="Active targets in campaigns with Catch All in the name">Catch-all</th><th scope="col" class="px-3 py-2 text-right" title="Active targets in campaigns with Low Bid in the name">Low bid</th></tr></thead><tbody>' + rows + '</tbody></table>';
+    $('opSummary').innerHTML = '<table class="w-full text-xs"><thead><tr class="bg-slate-50 text-slate-500 text-[10px] font-bold uppercase tracking-wider"><th scope="col" class="px-3 py-2 text-left">Ad type</th><th scope="col" class="px-3 py-2 text-right">Active campaigns</th><th scope="col" class="px-3 py-2 text-right" title="Targets whose campaign, ad group and own state are all enabled">Active targets</th><th scope="col" class="px-3 py-2 text-right" title="No bid on the row: the ad group default bid is used">No bid</th><th scope="col" class="px-3 py-2 text-right" title="Amazon already adjusts bids in these campaigns">Amazon-managed</th><th scope="col" class="px-3 py-2 text-right" title="Active targets in campaigns with Rank in the name">Ranking</th><th scope="col" class="px-3 py-2 text-right" title="Active targets in campaigns with Catch All in the name">Catch-all</th><th scope="col" class="px-3 py-2 text-right" title="Active targets in campaigns with Low Bid in the name">Low bid</th><th scope="col" class="px-3 py-2 text-right">Dayparting</th></tr></thead><tbody>' + rows + '</tbody></table>';
   }
 
   // ---- options
@@ -560,7 +561,7 @@ if (typeof document !== 'undefined') (function () {
     const chk = (id, on, text, tip) => '<label class="flex items-start gap-2 text-sm text-slate-700 cursor-pointer" title="' + esc(tip || '') + '"><input type="checkbox" id="' + id + '" ' + (on ? 'checked ' : '') + 'class="rounded border-slate-300 mt-0.5"><span>' + text + '</span></label>';
     // Campaigns to leave out: only the kinds that really are in this file are offered, with how many
     const cc = O.campaignCounts(st.model), plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
-    const exclHtml = [['rank', 'opSkipRank', 'ranking', true, 'Ranking campaigns bid high on purpose'], ['catchall', 'opSkipCatchAll', 'catch-all', false, 'Campaigns with "Catch All" in the name'], ['lowbid', 'opSkipLowBid', 'low-bid', false, 'Campaigns with "Low Bid" in the name']]
+    const exclHtml = [['rank', 'opSkipRank', 'ranking', true, 'Ranking campaigns bid high on purpose'], ['catchall', 'opSkipCatchAll', 'catch-all', false, 'Campaigns with "Catch All" in the name'], ['lowbid', 'opSkipLowBid', 'low-bid', false, 'Campaigns with "Low Bid" in the name'], ['daypart', 'opSkipDaypart', 'dayparting', true, 'Dayparting campaigns (DPT or Day Part in the name) are switched on and off or re-bid on a schedule, so all-day rules misread them']]
       .filter(([k]) => cc[k].campaigns > 0).map(([k, id, label, on, tip]) => chk(id, on, 'Exclude ' + label + ' campaigns <span class="text-slate-500">(' + plural(cc[k].campaigns, 'campaign') + ', ' + plural(cc[k].targets, 'active target') + ')</span>', tip + '. They are left out of the sorted and review files and are not optimized.')).join('');
     $('opOptions').innerHTML = '<div class="grid grid-cols-1 lg:grid-cols-3 gap-5">'
       + '<div><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">Ad types</p><div class="space-y-1.5">' + prods + '</div></div>'
@@ -576,7 +577,7 @@ if (typeof document !== 'undefined') (function () {
     const floors = {}, products = [], ck = id => { const e = $(id); return !!(e && e.checked); };
     st.model.order.forEach(k => { const el = document.querySelector('[data-prod="' + k + '"]'); if (el && el.checked) products.push(k); const v = parseFloat($('opFloor_' + k).value); if (isFinite(v) && v >= 0) floors[k] = v; });
     const mx = parseFloat($('opMax').value);
-    return { products, skipRank: ck('opSkipRank'), skipCatchAll: ck('opSkipCatchAll'), skipLowBid: ck('opSkipLowBid'), skipManaged: $('opSkipManaged').checked, skipWords: $('opWords').value.split(',').map(s => s.trim()).filter(Boolean), floors, maxBid: isFinite(mx) && mx > 0 ? mx : null,
+    return { products, skipRank: ck('opSkipRank'), skipCatchAll: ck('opSkipCatchAll'), skipLowBid: ck('opSkipLowBid'), skipDaypart: ck('opSkipDaypart'), skipManaged: $('opSkipManaged').checked, skipWords: $('opWords').value.split(',').map(s => s.trim()).filter(Boolean), floors, maxBid: isFinite(mx) && mx > 0 ? mx : null,
       rpcCheck: { high: parseFloat($('opRpcHi').value) > 0 ? parseFloat($('opRpcHi').value) : 50, low: parseFloat($('opRpcLo').value) >= 0 ? parseFloat($('opRpcLo').value) : 10 }, rpcStatus: readStatus(), pp: readPP() };
   }
 
@@ -631,7 +632,7 @@ if (typeof document !== 'undefined') (function () {
     return bits.join('<br>') || '–';
   }
   function ppRows() {
-    const o = readOpts(), bench = O.benchmarks(st.model, o.products), cfg = O.ppConfig(o.pp, o.rpcStatus), on = { rank: o.skipRank, catchall: o.skipCatchAll, lowbid: o.skipLowBid }, words = o.skipWords.map(s => s.toLowerCase());
+    const o = readOpts(), bench = O.benchmarks(st.model, o.products), cfg = O.ppConfig(o.pp, o.rpcStatus), on = { rank: o.skipRank, catchall: o.skipCatchAll, lowbid: o.skipLowBid, daypart: o.skipDaypart }, words = o.skipWords.map(s => s.toLowerCase());
     const an = O.ppAnalysis(st.model, cfg, bench, o.products); an.rows = an.rows.filter(f => !O.excludeReason(f.name, on, words)); return { an, cfg, o };
   }
   window.opPPFind = function () { if (!st.model) return; st.ppAn = ppRows(); st.ppAll = false; renderPPOut(); };
@@ -749,7 +750,7 @@ if (typeof document !== 'undefined') (function () {
     O.ORDER.forEach(k => { if (p.rules[k]) rules[k] = O.sanitizeRules(p.rules[k]); });
     const o = p.options && typeof p.options === 'object' ? p.options : {}, floors = {}, pos = v => (typeof v === 'number' && isFinite(v) && v >= 0 ? v : null), rc = o.rpcCheck && typeof o.rpcCheck === 'object' ? o.rpcCheck : {}, rsx = o.rpcStatus && typeof o.rpcStatus === 'object' ? o.rpcStatus : {};
     O.ORDER.forEach(k => { if (o.floors && pos(o.floors[k]) !== null) floors[k] = o.floors[k]; });
-    return { v: 1, rules, options: { products: Array.isArray(o.products) ? o.products.filter(k => O.ORDER.includes(k)) : null, skipRank: o.skipRank !== false, skipCatchAll: o.skipCatchAll === true, skipLowBid: o.skipLowBid === true, skipManaged: o.skipManaged === true,
+    return { v: 1, rules, options: { products: Array.isArray(o.products) ? o.products.filter(k => O.ORDER.includes(k)) : null, skipRank: o.skipRank !== false, skipCatchAll: o.skipCatchAll === true, skipLowBid: o.skipLowBid === true, skipDaypart: o.skipDaypart !== false, skipManaged: o.skipManaged === true,
       skipWords: Array.isArray(o.skipWords) ? o.skipWords.map(x => String(x).slice(0, 40)).filter(Boolean).slice(0, 20) : [], floors, maxBid: pos(o.maxBid) > 0 ? o.maxBid : null, rpcCheck: { high: pos(rc.high) > 0 ? rc.high : 50, low: pos(rc.low) !== null ? rc.low : 10 },
       rpcStatus: { targetAcos: pos(rsx.targetAcos) > 0 ? rsx.targetAcos : null, scope: rsx.scope === 'account' ? 'account' : 'product', minClicks: pos(rsx.minClicks) !== null ? rsx.minClicks : 10, bleed: pos(rsx.bleed) > 0 ? rsx.bleed : null, greenAt: pos(rsx.greenAt) > 0 ? rsx.greenAt : 100, yellowAt: pos(rsx.yellowAt) !== null ? rsx.yellowAt : 70, slack: pos(rsx.slack) > 0 ? rsx.slack : 125 },
       pp: cleanPP(o.pp) } };
@@ -757,7 +758,7 @@ if (typeof document !== 'undefined') (function () {
   function applyOptions(o) {
     st.model.order.forEach(k => { const el = document.querySelector('[data-prod="' + k + '"]'); if (el) el.checked = Array.isArray(o.products) && o.products.some(x => st.model.order.includes(x)) ? o.products.includes(k) : true; $('opFloor_' + k).value = o.floors && typeof o.floors[k] === 'number' ? o.floors[k] : st.model.products[k].floor; });
     $('opSkipManaged').checked = o.skipManaged === true;
-    [['opSkipRank', o.skipRank !== false], ['opSkipCatchAll', o.skipCatchAll === true], ['opSkipLowBid', o.skipLowBid === true]].forEach(([id, v]) => { if ($(id)) $(id).checked = v; });
+    [['opSkipRank', o.skipRank !== false], ['opSkipCatchAll', o.skipCatchAll === true], ['opSkipLowBid', o.skipLowBid === true], ['opSkipDaypart', o.skipDaypart !== false]].forEach(([id, v]) => { if ($(id)) $(id).checked = v; });
     $('opMax').value = typeof o.maxBid === 'number' && o.maxBid > 0 ? o.maxBid : ''; $('opWords').value = Array.isArray(o.skipWords) ? o.skipWords.join(', ') : '';
     if (o.rpcCheck) { $('opRpcHi').value = o.rpcCheck.high; $('opRpcLo').value = o.rpcCheck.low; }
     const rs = o.rpcStatus || {}; $('opTargetAcos').value = rs.targetAcos > 0 ? rs.targetAcos : ''; $('opScope').value = rs.scope === 'account' ? 'account' : 'product'; $('opMinClicks').value = typeof rs.minClicks === 'number' ? rs.minClicks : 10;
