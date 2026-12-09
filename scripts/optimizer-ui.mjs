@@ -107,6 +107,8 @@ try {
   await page.evaluate(() => { [...document.querySelectorAll('#opOut [role="tab"]')].find(x => x.innerText.startsWith('Rules')).click(); }); await sleep(300);
   ok(!(await T('#opOut tbody')).includes('Product Pages placement') && !(await T('#opOut tbody')).includes('bid set to $0.50') && (await T('#opOut tbody')).includes('Low performing'), 'and the Rules tab only the rule-based ones');
   await page.evaluate(() => { [...document.querySelectorAll('#opOut [role="tab"]')].find(x => x.innerText.startsWith('All changes')).click(); }); await sleep(200);
+  ok(await page.evaluate(() => !document.querySelector('#opOut input[onchange^="opUpExtras"]').checked), 'the reference columns in the upload file are off by default (Amazon rejects unknown columns)');
+  await page.evaluate(() => { document.querySelector('#opOut input[onchange^="opUpExtras"]').click(); });
   // the Product Pages upload file
   await page.evaluate(() => opDownloadUploadPP()); await sleep(500);
   book = await lastBook(); const pu = book['Sponsored Products Campaigns'], PH = pu[0], pj = n => PH.indexOf(n), prow = pu.slice(1).find(r => r[pj('Entity')] === 'Bidding Adjustment');
