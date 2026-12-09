@@ -56,6 +56,7 @@ try {
       ok(await page.evaluate(v => !document.getElementById(v).classList.contains('hidden'), VIEW[t]), `${t}: opens`);
       await page.evaluate(SAMPLE[t].run); await sleep(700);
       ok(await page.evaluate(SAMPLE[t].proof), `${t}: sample runs`);
+      if (t === 'builder') ok(await page.evaluate(() => ['+gold +necklace', '+gold +necklace +for +women'].every(k => analyzeTarget(k, false).ok) && analyzeTarget('gold + necklace!', false).fixed === 'gold necklace' && analyzeTarget('c++ +', false).fixed === 'c'), 'builder: modified broad targets (+gold +necklace) are valid; stray + is still cleaned');
     }
     for (const t of lockedFor(tier)) {
       ok(await page.$('#' + VIEW[t]) === null, `${t}: view is NOT in the page`);

@@ -3998,6 +3998,7 @@
 
     //@tool builder
     // ---- Amazon target validation (keywords & ASINs) ----
+    // A + at the start of a word (modified broad match: +gold +necklace) is valid and kept.
     // Amazon Sponsored Products rejects keywords with special characters, over 80 chars, or over 10
     // words; product targets must be a valid 10-char ASIN. analyzeTarget returns the cleaned form or
     // the reason it can't be auto-corrected.
@@ -4006,7 +4007,9 @@
       if (isAsin) { const a = s.trim().toUpperCase(); return /^[A-Z0-9]{10}$/.test(a) ? { ok: true, fixed: a } : { ok: false, issue: 'invalid-asin' }; }
       const cleaned = s.toLowerCase()
         .replace(/['’`´]/g, '')             // drop apostrophes/quotes so "men's" -> "mens", not "men s"
-        .replace(/[^\p{L}\p{N}\s-]/gu, ' ') // any other special char -> space
+        .replace(/(^|\s)\+(?=[\p{L}\p{N}])/gu, '$1\u0001') // keep the + that starts a word: modified broad (+gold +necklace)
+        .replace(/[^\p{L}\p{N}\s\u0001-]/gu, ' ') // any other special char -> space
+        .replace(/\u0001/g, '+')
         .replace(/\s+/g, ' ').trim();
       if (!cleaned) return { ok: false, issue: 'empty' };
       if (cleaned.length > 80) return { ok: false, issue: 'too-long', fixed: cleaned };
